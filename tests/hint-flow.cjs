@@ -6,7 +6,9 @@ const element = id => {
     if (!elements.has(id)) elements.set(id, {
         innerHTML: '', textContent: '', disabled: false, checked: false,
         classList: { add() {}, remove() {}, toggle() {} },
-        style: {}, appendChild() {},
+        style: {}, appendChild() {}, attributes: {},
+        setAttribute(key, value) { this.attributes[key] = value; },
+        getAttribute(key) { return this.attributes[key]; },
     });
     return elements.get(id);
 };
@@ -33,6 +35,7 @@ context.countMove = () => { moves++; };
 (async () => {
     vm.runInContext(`wasm = solver; setHold(1, 4);`, context);
     const initialViews = views;
+    vm.runInContext(`suggest(); assert.equal($('tk-suggest').textContent, 'Hide hint'); suggest(); assert.equal($('tk-suggest').textContent, 'Hint'); assert.equal(pending, null); assert.equal($('tk-hint').innerHTML, ''); assert.equal(history.length, 0);`, context);
     vm.runInContext(`suggest(); assert.equal(top, 1); assert.equal(front, 4); assert.equal($('tk-do-next').disabled, true);`, context);
     assert.equal(views, initialViews, 'Hint must not rotate the view');
     await vm.runInContext(`applyHint()`, context);

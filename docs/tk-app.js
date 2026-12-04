@@ -30,6 +30,8 @@ function show() {
 
 function clearHint() {
     pending = null;
+    $('tk-suggest').textContent = 'Hint';
+    $('tk-suggest').setAttribute('aria-expanded', 'false');
     $('tk-hint').innerHTML = '';
     $('tk-adjust-position').classList.add('hidden');
     $('tk-do-next').classList.add('hidden');
@@ -200,7 +202,13 @@ function applyHint() {
 
 function suggest() {
     if (busy) return;
+    if ($('tk-suggest').getAttribute('aria-expanded') === 'true') {
+        clearHint();
+        return;
+    }
     clearHint();
+    $('tk-suggest').textContent = 'Hide hint';
+    $('tk-suggest').setAttribute('aria-expanded', 'true');
     const s = getSuggestion();
     const out = $('tk-hint');
     if (s.stage === 'Solved') { out.textContent = 'Already solved 🎉'; return; }
