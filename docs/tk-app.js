@@ -31,7 +31,9 @@ function show() {
 function clearHint() {
     pending = null;
     $('tk-hint').innerHTML = '';
+    $('tk-adjust-position').classList.add('hidden');
     $('tk-do-next').classList.add('hidden');
+    $('tk-do-next').disabled = true;
     document.querySelectorAll('#tk-ops button').forEach((b) => b.classList.remove('suggested'));
 }
 
@@ -113,6 +115,7 @@ function setHold(t, f) {
         fillSelect(`${p}-right`, sides.filter((c) => c !== front && c !== opposite(front)), rightColor());
     }
     setView(VEC[LETTERS[top]], VEC[LETTERS[front]]);
+    updateHintActions();
 }
 function chooseFront(k) { setHold(0, FRONT_COLOR[k]); }
 
@@ -177,26 +180,48 @@ function getSuggestion() {
     return s;
 }
 
+function updateHintActions() {
+    const adjusted = pending && pending.adjusted
+        && top === pending.top && front === pending.front;
+    $('tk-do-next').disabled = busy || !adjusted;
+}
+
+function adjustHintPosition() {
+    if (busy || !pending) return;
+    pending.adjusted = true;
+    setHold(pending.top, pending.front);
+}
+
+function applyHint() {
+    if (busy || !pending || !pending.adjusted
+        || top !== pending.top || front !== pending.front) return;
+    return apply(pending.alg, pending.name);
+}
+
 function suggest() {
+    if (busy) return;
     clearHint();
     const s = getSuggestion();
     const out = $('tk-hint');
     if (s.stage === 'Solved') { out.textContent = 'Already solved 🎉'; return; }
     if (!s.found || s.plan.length === 0) { out.textContent = 'No suggestion found for this step.'; return; }
     const step = s.plan[0];
-    pending = step;
-    // face-turn steps (cross, U) are physical moves with white on top
     const isFace = step.id.startsWith('U') || step.id.startsWith('m');
-    if (isFace) setHold(0, top === 0 ? front : 4);
-    else setHold(0, FRONT_COLOR[step.front]);
+    // Preview the target hold without changing the learner's current view.
+    const targetTop = 0;
+    const targetFront = isFace ? (top === 0 ? front : 4) : FRONT_COLOR[step.front];
+    const targetRight = LETTERS.indexOf(letterOf(cross(VEC[LETTERS[targetTop]], VEC[LETTERS[targetFront]])));
+    pending = { ...step, top: targetTop, front: targetFront, adjusted: false };
     const relAlg = isFace ? step.alg : step.rel;
     const name = step.name.replace(/ \[front .\]$/, '');
     const chip = (label, c) => `<span class="hold-chip"><span class="sw" style="background:${COLOR_CSS[c]}"></span>${label}: <b>${COLOR_NAME[c]}</b></span>`;
-    out.innerHTML = `<div class="hint-row"><span class="hint-k">1. Hold</span><span class="hold-chips">${chip('Top', top)}${chip('Front', front)}${chip('Right', rightColor())}</span></div>`
-        + `<div class="hint-row"><span class="hint-k">2. Do</span><button class="hint-op" id="tk-hint-op" title="Press to apply">${escape(name === relAlg ? relAlg : `${name}: ${relAlg}`)}</button></div>`
+    out.innerHTML = `<div class="hint-row"><span class="hint-k">1. Hold</span><span class="hold-chips">${chip('Top', targetTop)}${chip('Front', targetFront)}${chip('Right', targetRight)}</span></div>`
+        + `<div class="hint-row"><span class="hint-k">2. Do</span><code>${escape(name === relAlg ? relAlg : `${name}: ${relAlg}`)}</code></div>`
         + `<div class="hint-row"><span class="hint-k">3. What it does</span><span>${escape(describe(step, s))}</span></div>`
         + `<div class="hint-stage">${escape(s.stage_label)} · ${s.plan.length} operation(s) left to the next milestone</div>`;
-    $('tk-hint-op').onclick = () => pending && apply(pending.alg, pending.name);
+    $('tk-adjust-position').classList.remove('hidden');
+    $('tk-do-next').classList.remove('hidden');
+    updateHintActions();
     const opId = step.id.startsWith('U') ? 'm' + step.id : step.id.replace(/\d$/, '');
     document.querySelectorAll('#tk-ops button').forEach((b) => b.classList.toggle('suggested', b.dataset.op === opId));
 }
@@ -321,7 +346,8 @@ export function initTakahashi(w) {
         if (h) { state = h.before; clearHint(); show(); }
     };
     $('tk-suggest').onclick = suggest;
-    $('tk-do-next').onclick = () => pending && apply(pending.alg, pending.name);
+    $('tk-adjust-position').onclick = adjustHintPosition;
+    $('tk-do-next').onclick = applyHint;
     for (const b of document.querySelectorAll('[data-demo]')) {
         b.onclick = async () => {
             setMode('takahashi');
