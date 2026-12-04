@@ -2,6 +2,7 @@
 import { renderState, setView, animateMove, highlightHint } from './cube-view.js';
 import { FACES, COLOR_CSS, COLOR_NAME, netFromState, stateFromNet } from './net.js';
 
+import { newTakahashiSuggest } from './new-takahashi.js';
 import { makeHintChunk, slotLabel, relativeAlg } from './hint-chunk.js';
 
 const $ = (id) => document.getElementById(id);
@@ -149,8 +150,9 @@ function renderOps() {
             add(m, m, () => rel(m, m), 'm' + f + n, 'face');
         }
     }
-    group('Triggers');
-    const tpl = wasm.takahashiTemplates(style());
+    group('Right / left operations');
+    const tpl = [{ id: 'rt', name: 'Right operation', rel: "U R U' R'" },
+        { id: 'lt', name: 'Left operation', rel: "U' L' U L" }];
     for (const t of tpl.filter((t) => t.id === 'rt' || t.id === 'lt')) add(`${t.name}\n${t.rel}`, t.rel, () => rel(t.rel, t.name), t.id, 'trigger');
 }
 
@@ -215,10 +217,12 @@ function renderHint() {
         ? `${pending.name}: ${slotLabel(target.from, targetFrame)} → ${slotLabel(target.to, targetFrame)} slot.`
         : pending.name;
     $('tk-hint').innerHTML = `<div class="hint-goal"><b>Goal:</b> ${escape(goal)}</div>`
+        + `<div class="hint-rule">${escape(pending.explanation || '')}</div>`
         + (target ? '<div class="hint-stage">Gold outline: target piece · Blue outline: destination slot. Positions below use the suggested hold.</div>' : '')
         + `<div class="hint-row"><span class="hint-k">1. Hold</span><span class="hold-chips">${chip('Top', pending.top)}${chip('Front', pending.front)}${chip('Right', right)}</span></div>`
         + `<div class="hint-row"><span class="hint-k">2. Moves</span><code class="hint-move">${escape(relativeAlg(pending.alg, targetFrame))}</code></div>`
-        + `<div class="hint-stage">${pending.total} moves · Apply chunk executes the complete sequence.</div>`;
+        + `<div class="hint-stage">${pending.total} moves · Apply chunk executes the complete sequence.</div>`
+        + `<details class="hint-breakdown"><summary>Rule breakdown</summary><ol>${pending.operations.map(op => `<li>${escape(op.name)}: <code class="hint-move">${escape(relativeAlg(op.alg, targetFrame))}</code></li>`).join('')}</ol></details>`;
     highlightHint(target);
 }
 
@@ -238,36 +242,12 @@ function suggest() {
     // Use a single fixed hold for the entire chunk. Convert every physical move
     // into that hold, even when the underlying operations use different fronts.
     const chunk = makeHintChunk(state, s, wasm.applyTo);
-    pending = { ...chunk, top: 0, front: FRONT_COLOR[s.plan[0].front],
+    pending = { ...chunk, explanation: s.explanation, top: s.holdTop ?? 0, front: s.holdFront ?? FRONT_COLOR[s.plan[0].front],
         total: chunk.alg.trim().split(/\s+/).length };
     renderHint();
     $('tk-adjust-position').classList.remove('hidden');
     $('tk-do-next').classList.remove('hidden');
     updateHintActions();
-}
-
-// plain-language effect of the suggested operation
-function describe(step, s) {
-    const id = step.id.replace(/\d$/, '');
-    const base = {
-        rt: 'Puts the yellow corner sitting above the front-right slot down into that slot. If it comes back up twisted, just repeat.',
-        lt: 'Puts the yellow corner sitting above the front-left slot down into that slot. If it comes back up twisted, just repeat.',
-        rs: 'Right trigger (ending with U\'): moves the front-right corner down into its slot.',
-        ls: 'Left trigger (ending with U): moves the front-left corner down into its slot.',
-        e2r: 'Takes the top-front edge and inserts it into the middle layer on the right side.',
-        e2l: 'Takes the top-front edge and inserts it into the middle layer on the left side.',
-        tc: 'Flips top edges to make (part of) the white cross on top. May need it up to 3 times.',
-        sune: 'Twists the top corners so more of the top face becomes white. Repeat as needed.',
-        cp: 'Swaps the two front top corners, so the top corners end up in their right places.',
-        ep: 'Cycles three top edges (keeps the back edge), so the top edges end up in their right places.',
-    }[id];
-    if (base) return base;
-    if (step.id.startsWith('U')) {
-        return s.stage === 'FirstLayer' ? 'Turns the top layer to bring a yellow corner above its slot.'
-            : s.stage === 'SecondLayer' ? 'Turns the top layer to line up an edge with its center color.'
-            : 'Turns the top layer to line things up for the next step.';
-    }
-    return 'Face turn for the bottom cross: moves a cross edge toward its place next to its center color.';
 }
 
 const escape = (t) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
@@ -332,7 +312,7 @@ function useNet() {
 }
 
 export function initTakahashi(w) {
-    wasm = w;
+    wasm = { ...w, takahashiSuggest: state => newTakahashiSuggest(state, w) };
     $('tk-scramble').onclick = scramble;
     $('tk-solved').onclick = () => setState(SOLVED, '');
     $('tk-paint').onclick = () => {

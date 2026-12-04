@@ -1,6 +1,6 @@
 // The solver already searches to a piece-placement milestone. Keep that whole
 // plan together instead of exposing just its first primitive operation.
-const EDGES = ['UF', 'UR', 'UB', 'UL', 'FR', 'FL', 'BL', 'BR', 'DF', 'DR', 'DB', 'DL'];
+const EDGES = ['UF', 'UR', 'UB', 'UL', 'FL', 'FR', 'BR', 'BL', 'DF', 'DR', 'DB', 'DL'];
 const CORNERS = ['UFL', 'UFR', 'UBR', 'UBL', 'DFL', 'DFR', 'DBR', 'DBL'];
 const COLORS = { U: 'white', D: 'yellow', F: 'green', R: 'red', B: 'blue', L: 'orange' };
 const FACE_NAMES = { U: 'top', D: 'bottom', F: 'front', R: 'right', B: 'back', L: 'left' };
@@ -27,7 +27,8 @@ export function makeHintChunk(state, suggestion, applyTo) {
         }
     }
     return { alg, operations, after, target,
-        name: target ? `Place the ${target.colors} ${kind}` : `Complete: ${suggestion.stage_label}` };
+        name: suggestion.stage === 'Cross' ? 'Lower the yellow daisy into the matching bottom cross'
+            : target ? `Place the ${target.colors} ${kind}` : `Complete: ${suggestion.stage_label}` };
 }
 
 // Slot names are expressed in the displayed hold, not an invisible fixed frame.

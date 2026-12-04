@@ -6,6 +6,8 @@ const load = async path => import('data:text/javascript;base64,' + fs.readFileSy
     const wasm = await load('docs/pkg/trainer_wasm.js');
     wasm.initSync({ module: fs.readFileSync('docs/pkg/trainer_wasm_bg.wasm') });
     const chunks = await load('docs/hint-chunk.js');
+    const { newTakahashiSuggest } = await load('docs/new-takahashi.js');
+    const actualWasm = { ...wasm, takahashiSuggest: state => newTakahashiSuggest(state, wasm) };
     const elements = new Map();
     const element = id => {
         if (!elements.has(id)) elements.set(id, {
@@ -20,7 +22,7 @@ const load = async path => import('data:text/javascript;base64,' + fs.readFileSy
         getElementById: element, querySelectorAll: () => [], createElement: () => ({ style: {} }),
     }, renderState() {}, highlightHint() {}, setView() { views++; }, animateMove: async () => {},
     COLOR_NAME: ['white', 'yellow', 'orange', 'red', 'green', 'blue'], COLOR_CSS: Array(6).fill('#fff'),
-    assert, actualWasm: wasm });
+    assert, actualWasm });
     vm.runInContext(fs.readFileSync('docs/tk-app.js', 'utf8').replace(/^import .*;$/gm, '').replace(/^export \{.*\};$/gm, '').replace(/export /g, ''), context);
     vm.runInContext('wasm = actualWasm;', context);
     const faces = ['U', 'D', 'R', 'L', 'F', 'B'], suffix = ['', "'", '2'];
