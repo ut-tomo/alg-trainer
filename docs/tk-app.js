@@ -1,6 +1,8 @@
 // tk-app.js: New Takahashi practice mode
-import { renderState, setView, animateMove } from './cube-view.js';
+import { renderState, setView, animateMove, highlightHint } from './cube-view.js';
 import { FACES, COLOR_CSS, COLOR_NAME, netFromState, stateFromNet } from './net.js';
+
+import { makeHintChunk, slotLabel, relativeAlg, pieceSlot } from './hint-chunk.js';
 
 const $ = (id) => document.getElementById(id);
 const FRONT_NAMES = ['F', 'R', 'B', 'L'];
@@ -30,6 +32,8 @@ function show() {
 
 function clearHint() {
     pending = null;
+    highlightHint(null);
+    $('tk-step-next').classList.add('hidden');
     $('tk-suggest').textContent = 'Hint';
     $('tk-suggest').setAttribute('aria-expanded', 'false');
     $('tk-hint').innerHTML = '';
@@ -42,9 +46,10 @@ function clearHint() {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // alg is physical notation
-async function apply(alg, label) {
+async function apply(alg, label, keepHint = false) {
     if (busy || !alg.trim()) return;
     busy = true;
+    updateHintActions();
     try {
         const before = state;
         if ($('tk-animate').checked) {
@@ -58,10 +63,11 @@ async function apply(alg, label) {
             state = wasm.applyTo(state, alg);
         }
         history.push({ label, before });
-        clearHint();
+        if (!keepHint) clearHint();
         show();
     } finally {
         busy = false;
+        updateHintActions();
     }
 }
 
@@ -184,6 +190,8 @@ function getSuggestion() {
 
 function updateHintActions() {
     $('tk-do-next').disabled = busy || !pending;
+    $('tk-step-next').disabled = busy || !pending;
+    $('tk-adjust-position').disabled = busy || !pending;
 }
 
 function adjustHintPosition() {
@@ -195,6 +203,42 @@ function adjustHintPosition() {
 function applyHint() {
     if (busy || !pending) return;
     return apply(pending.alg, pending.name);
+}
+
+async function stepHint() {
+    if (busy || !pending) return;
+    const chunk = pending;
+    const move = chunk.alg.trim().split(/\s+/)[0];
+    await apply(move, `${chunk.name}: ${move}`, true);
+    // Reset/undo/manual edits may have invalidated this hint during animation.
+    if (pending !== chunk) return;
+    chunk.alg = chunk.alg.trim().split(/\s+/).slice(1).join(' ');
+    chunk.completed++;
+    if (!chunk.alg) { clearHint(); return; }
+    if (chunk.target) {
+        chunk.target.source = state[`${chunk.target.kind}_perm`].indexOf(chunk.target.destination);
+        chunk.target.from = pieceSlot(chunk.target.kind, chunk.target.source);
+    }
+    renderHint();
+}
+
+function renderHint() {
+    if (!pending) return;
+    const { target } = pending;
+    const u = VEC[LETTERS[pending.top]], f = VEC[LETTERS[pending.front]];
+    const r = cross(u, f);
+    const targetFrame = { U: letterOf(u), D: letterOf(neg(u)), F: letterOf(f), B: letterOf(neg(f)), R: letterOf(r), L: letterOf(neg(r)) };
+    const right = LETTERS.indexOf(targetFrame.R);
+    const chip = (label, c) => `<span class="hold-chip"><span class="sw" style="background:${COLOR_CSS[c]}"></span>${label}: <b>${COLOR_NAME[c]}</b></span>`;
+    const goal = target
+        ? `${pending.name}: ${slotLabel(target.from, targetFrame)} → ${slotLabel(target.to, targetFrame)} slot.`
+        : pending.name;
+    $('tk-hint').innerHTML = `<div class="hint-goal"><b>Goal:</b> ${escape(goal)}</div>`
+        + (target ? '<div class="hint-stage">Gold outline: target piece · Blue outline: destination slot. Positions below use the suggested hold.</div>' : '')
+        + `<div class="hint-row"><span class="hint-k">1. Hold</span><span class="hold-chips">${chip('Top', pending.top)}${chip('Front', pending.front)}${chip('Right', right)}</span></div>`
+        + `<div class="hint-row"><span class="hint-k">2. Moves</span><code class="hint-move">${escape(relativeAlg(pending.alg, targetFrame))}</code></div>`
+        + `<div class="hint-stage">${pending.completed} / ${pending.total} moves completed · Apply the whole chunk, or step through one move at a time.</div>`;
+    highlightHint(target);
 }
 
 function suggest() {
@@ -210,25 +254,16 @@ function suggest() {
     const out = $('tk-hint');
     if (s.stage === 'Solved') { out.textContent = 'Already solved 🎉'; return; }
     if (!s.found || s.plan.length === 0) { out.textContent = 'No suggestion found for this step.'; return; }
-    const step = s.plan[0];
-    const isFace = step.id.startsWith('U') || step.id.startsWith('m');
-    // Preview the target hold without changing the learner's current view.
-    const targetTop = 0;
-    const targetFront = isFace ? (top === 0 ? front : 4) : FRONT_COLOR[step.front];
-    const targetRight = LETTERS.indexOf(letterOf(cross(VEC[LETTERS[targetTop]], VEC[LETTERS[targetFront]])));
-    pending = { ...step, top: targetTop, front: targetFront, adjusted: false };
-    const relAlg = isFace ? step.alg : step.rel;
-    const name = step.name.replace(/ \[front .\]$/, '');
-    const chip = (label, c) => `<span class="hold-chip"><span class="sw" style="background:${COLOR_CSS[c]}"></span>${label}: <b>${COLOR_NAME[c]}</b></span>`;
-    out.innerHTML = `<div class="hint-row"><span class="hint-k">1. Hold</span><span class="hold-chips">${chip('Top', targetTop)}${chip('Front', targetFront)}${chip('Right', targetRight)}</span></div>`
-        + `<div class="hint-row"><span class="hint-k">2. Do</span><code class="hint-move">${escape(name === relAlg ? relAlg : `${name}: ${relAlg}`)}</code></div>`
-        + `<div class="hint-row"><span class="hint-k">3. What it does</span><span>${escape(describe(step, s))}</span></div>`
-        + `<div class="hint-stage">${escape(s.stage_label)} · ${s.plan.length} operation(s) left to the next milestone</div>`;
+    // Use a single fixed hold for the entire chunk. Convert every physical move
+    // into that hold, even when the underlying operations use different fronts.
+    const chunk = makeHintChunk(state, s, wasm.applyTo);
+    pending = { ...chunk, top: 0, front: FRONT_COLOR[s.plan[0].front],
+        completed: 0, total: chunk.alg.trim().split(/\s+/).length };
+    renderHint();
     $('tk-adjust-position').classList.remove('hidden');
     $('tk-do-next').classList.remove('hidden');
+    $('tk-step-next').classList.remove('hidden');
     updateHintActions();
-    const opId = step.id.startsWith('U') ? 'm' + step.id : step.id.replace(/\d$/, '');
-    document.querySelectorAll('#tk-ops button').forEach((b) => b.classList.toggle('suggested', b.dataset.op === opId));
 }
 
 // plain-language effect of the suggested operation
@@ -353,6 +388,7 @@ export function initTakahashi(w) {
     $('tk-suggest').onclick = suggest;
     $('tk-adjust-position').onclick = adjustHintPosition;
     $('tk-do-next').onclick = applyHint;
+    $('tk-step-next').onclick = stepHint;
     for (const b of document.querySelectorAll('[data-demo]')) {
         b.onclick = async () => {
             setMode('takahashi');

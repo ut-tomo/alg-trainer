@@ -15,7 +15,7 @@ const element = id => {
 let views = 0, moves = 0;
 const context = vm.createContext({
     document: { getElementById: element, querySelectorAll: () => [], createElement: () => ({ style: {} }) },
-    renderState() {}, setView() { views++; }, animateMove: async () => {},
+    highlightHint() {}, renderState() {}, setView() { views++; }, animateMove: async () => {},
     COLOR_NAME: ['yellow', 'white', 'blue', 'green', 'red', 'orange'],
     COLOR_CSS: Array(6).fill('#fff'),
     assert,
@@ -33,6 +33,7 @@ context.solver = {
 };
 context.countMove = () => { moves++; };
 (async () => {
+    Object.assign(context, await import('data:text/javascript;base64,' + readFileSync('docs/hint-chunk.js').toString('base64')));
     vm.runInContext(`wasm = solver; setHold(1, 4);`, context);
     const initialViews = views;
     vm.runInContext(`suggest(); assert.equal($('tk-suggest').textContent, 'Hide hint'); suggest(); assert.equal($('tk-suggest').textContent, 'Hint'); assert.equal(pending, null); assert.equal($('tk-hint').innerHTML, ''); assert.equal(history.length, 0);`, context);

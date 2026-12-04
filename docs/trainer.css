@@ -173,3 +173,6 @@ html, body { max-width: 100%; overflow-x: hidden; }
     line-height: 1.4;
     overflow-wrap: anywhere;
 }
+
+.tk-hint .hint-goal { margin: 10px 0; font-size: 1.05em; }
+.tk-hint .hint-move { max-width: 100%; box-sizing: border-box; white-space: normal; }

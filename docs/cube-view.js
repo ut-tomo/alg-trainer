@@ -181,6 +181,8 @@ function createCubeVisualization(state) {
         // Make the cubelet edges solid black for clear boundaries between cubelets
         const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0x000000, linewidth: 1, transparent: false, opacity: 1 }));
         cubelet.add(line);
+        cubelet.userData.hintKind = 'corner';
+        cubelet.userData.hintIndex = i;
         cubeGroup.add(cubelet);
     }
     
@@ -212,6 +214,8 @@ function createCubeVisualization(state) {
         // Make the cubelet edges solid black for clear boundaries between cubelets
         const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0x000000, linewidth: 1, transparent: false, opacity: 1 }));
         cubelet.add(line);
+        cubelet.userData.hintKind = 'edge';
+        cubelet.userData.hintIndex = i;
         cubeGroup.add(cubelet);
     }
     
@@ -371,4 +375,28 @@ export function animateMove(move, ms = 220) {
             if (t < 1) requestAnimationFrame(step); else resolve();
         })(t0);
     });
+}
+
+// Outlines remain visible through the cube so hidden bottom/back slots can be located.
+export function highlightHint(target) {
+    if (!cubeGroup) return;
+    for (const child of [...cubeGroup.children]) {
+        if (!child.userData.hintOutline) continue;
+        cubeGroup.remove(child);
+        child.geometry.dispose();
+        child.material.dispose();
+    }
+    if (!target) return;
+    for (const [index, color, scale] of [[target.source, 0xb77900, 1.10], [target.destination, 0x1565c0, 1.19]]) {
+        const piece = cubeGroup.children.find(child => child.userData.hintKind === target.kind && child.userData.hintIndex === index);
+        if (!piece) continue;
+        const box = new THREE.BoxGeometry(scale, scale, scale);
+        const geometry = new THREE.EdgesGeometry(box);
+        box.dispose();
+        const outline = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color, depthTest: false }));
+        outline.position.copy(piece.position);
+        outline.renderOrder = 10;
+        outline.userData.hintOutline = true;
+        cubeGroup.add(outline);
+    }
 }
