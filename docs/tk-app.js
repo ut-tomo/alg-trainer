@@ -183,9 +183,7 @@ function getSuggestion() {
 }
 
 function updateHintActions() {
-    const adjusted = pending && pending.adjusted
-        && top === pending.top && front === pending.front;
-    $('tk-do-next').disabled = busy || !adjusted;
+    $('tk-do-next').disabled = busy || !pending;
 }
 
 function adjustHintPosition() {
@@ -195,8 +193,7 @@ function adjustHintPosition() {
 }
 
 function applyHint() {
-    if (busy || !pending || !pending.adjusted
-        || top !== pending.top || front !== pending.front) return;
+    if (busy || !pending) return;
     return apply(pending.alg, pending.name);
 }
 
