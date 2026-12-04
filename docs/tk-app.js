@@ -216,7 +216,7 @@ function suggest() {
     const name = step.name.replace(/ \[front .\]$/, '');
     const chip = (label, c) => `<span class="hold-chip"><span class="sw" style="background:${COLOR_CSS[c]}"></span>${label}: <b>${COLOR_NAME[c]}</b></span>`;
     out.innerHTML = `<div class="hint-row"><span class="hint-k">1. Hold</span><span class="hold-chips">${chip('Top', targetTop)}${chip('Front', targetFront)}${chip('Right', targetRight)}</span></div>`
-        + `<div class="hint-row"><span class="hint-k">2. Do</span><code>${escape(name === relAlg ? relAlg : `${name}: ${relAlg}`)}</code></div>`
+        + `<div class="hint-row"><span class="hint-k">2. Do</span><code class="hint-move">${escape(name === relAlg ? relAlg : `${name}: ${relAlg}`)}</code></div>`
         + `<div class="hint-row"><span class="hint-k">3. What it does</span><span>${escape(describe(step, s))}</span></div>`
         + `<div class="hint-stage">${escape(s.stage_label)} · ${s.plan.length} operation(s) left to the next milestone</div>`;
     $('tk-adjust-position').classList.remove('hidden');

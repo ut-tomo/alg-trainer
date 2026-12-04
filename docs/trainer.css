@@ -158,3 +158,18 @@ html, body { max-width: 100%; overflow-x: hidden; }
 
 .tk-hint .hold-chips { display: flex; flex-wrap: nowrap; gap: 6px; }
 .tk-hint .hold-chip { white-space: nowrap; font-size: 0.9em; }
+
+/* Override the shared theme's white code text on this light hint panel. */
+.tk-hint .hint-move {
+    display: inline-block;
+    color: #111 !important;
+    background: #fff;
+    border: 2px solid #303e61;
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-family: ui-monospace, Menlo, monospace;
+    font-size: 1.2em;
+    font-weight: 700;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
