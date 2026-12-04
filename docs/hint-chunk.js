@@ -31,7 +31,6 @@ export function makeHintChunk(state, suggestion, applyTo) {
 }
 
 // Slot names are expressed in the displayed hold, not an invisible fixed frame.
-export function pieceSlot(kind, index) { return (kind === 'edge' ? EDGES : CORNERS)[index]; }
 
 export function slotLabel(slot, frame) {
     const inverse = Object.fromEntries(Object.entries(frame).map(([relative, physical]) => [physical, relative]));

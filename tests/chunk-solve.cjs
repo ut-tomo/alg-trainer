@@ -25,7 +25,7 @@ const load = async path => import('data:text/javascript;base64,' + fs.readFileSy
     vm.runInContext('wasm = actualWasm;', context);
     const faces = ['U', 'D', 'R', 'L', 'F', 'B'], suffix = ['', "'", '2'];
     const solved = state => JSON.stringify(state) === JSON.stringify(wasm.stateAfter(''));
-    let totalChunks = 0, totalSteps = 0;
+    let totalChunks = 0;
     const seedCount = Number(process.env.SEEDS || 100);
     for (let seed = 1; seed <= seedCount; seed++) {
         let random = seed, previous = -1, scramble = [];
@@ -68,18 +68,10 @@ const load = async path => import('data:text/javascript;base64,' + fs.readFileSy
                 assert.deepEqual(vm.runInContext('state', context), before);
                 assert.equal(vm.runInContext('pending.alg', context), pending.alg);
             }
-            if (seed <= 5 || (seed % 10 === 0 && chunkIndex % 2 === 0)) {
-                // Optional adjustment and per-move stepping use exactly the same plan.
+            if (seed % 2 === 0) {
                 vm.runInContext('adjustHintPosition(); assert.equal(toPhysical(relativeAlg(pending.alg, frame())), pending.alg);', context);
-                const moveCount = pending.alg.split(/\s+/).length;
-                for (let move = 0; move < moveCount; move++) {
-                    await vm.runInContext('stepHint()', context);
-                    totalSteps++;
-                }
-                assert.equal(vm.runInContext('pending', context), null);
-            } else {
-                await vm.runInContext('applyHint()', context);
             }
+            await vm.runInContext('applyHint()', context);
             assert.deepEqual(vm.runInContext('state', context), expected);
             totalChunks++;
         }
@@ -87,5 +79,5 @@ const load = async path => import('data:text/javascript;base64,' + fs.readFileSy
         vm.runInContext(`suggest(); assert.equal(pending, null); assert.equal($('tk-hint').textContent, 'Already solved 🎉'); suggest();`, context);
         if (seed % 100 === 0) console.log(`${seed}/${seedCount} scrambles solved`);
     }
-    console.log(`PASS: ${seedCount} scrambles fully solved, ${totalChunks} chunks, ${totalSteps} individual steps; preserved solved pieces; tested hint toggle and optional adjustment.`);
+    console.log(`PASS: ${seedCount} scrambles fully solved, ${totalChunks} chunks; preserved solved pieces; tested hint toggle and optional adjustment.`);
 })().catch(error => { console.error(error); process.exitCode = 1; });
