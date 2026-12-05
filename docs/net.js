@@ -12,7 +12,7 @@ const EDGE_MAPPING = [
     ['front', 'left'], ['front', 'right'], ['back', 'right'], ['back', 'left'],
     ['bottom', 'front'], ['bottom', 'right'], ['bottom', 'back'], ['bottom', 'left'],
 ];
-export const COLOR_CSS = ['#ffffff', '#ffff00', '#ff9533', '#e53935', '#00e000', '#42a5f5'];
+export const COLOR_CSS = ['#ffffff', '#f4f400', '#ff8000', '#ff0000', '#44ee00', '#2266ff'];
 export const COLOR_NAME = ['white', 'yellow', 'orange', 'red', 'green', 'blue'];
 
 // cubie coordinate of sticker (row r, col c) on a face, as seen in the net

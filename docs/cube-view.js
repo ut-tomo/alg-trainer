@@ -107,162 +107,91 @@ export function getEdgeColors(edgeIndex, state) {
     return result;
 }
 
+const STICKER_COLORS = {
+    0: 0xffffff, // U white
+    1: 0xf4f400, // D yellow
+    2: 0xff8000, // L orange
+    3: 0xff0000, // R red
+    4: 0x44ee00, // F green
+    5: 0x2266ff, // B blue
+};
+const STICKER_SIZE = 0.84;
+const HINT_OFFSET = 0.85;
+const FACE_DEFS = [
+    ['right', [1, 0, 0]], ['left', [-1, 0, 0]], ['top', [0, 1, 0]],
+    ['bottom', [0, -1, 0]], ['front', [0, 0, 1]], ['back', [0, 0, -1]],
+];
+let hintGroup = null;
+
+function disposeGroup(g) {
+    g.traverse((child) => {
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) child.material.dispose();
+    });
+}
+
+function addCubelet(pos, colors, userData, stickerGeo, bodyGeo, bodyMat, stickerMats, hints) {
+    const cubelet = new THREE.Mesh(bodyGeo, bodyMat);
+    cubelet.position.set(pos[0], pos[1], pos[2]);
+    for (const [name, n] of FACE_DEFS) {
+        const c = colors[name];
+        if (c === undefined || c < 0) continue;
+        const nv = new THREE.Vector3(...n);
+        const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), nv);
+        const st = new THREE.Mesh(stickerGeo, stickerMats[c]);
+        st.quaternion.copy(q);
+        st.position.copy(nv).multiplyScalar(0.5 + 0.002);
+        cubelet.add(st);
+        const hp = new THREE.Vector3(...pos).add(nv.clone().multiplyScalar(0.5 + HINT_OFFSET));
+        hints.push({ pos: hp, n: nv, color: c });
+    }
+    Object.assign(cubelet.userData, userData);
+    cubeGroup.add(cubelet);
+}
+
 function createCubeVisualization(state) {
-    if (cubeGroup) {
-        scene.remove(cubeGroup);
-        cubeGroup.traverse((child) => {
-            if (child.geometry) child.geometry.dispose();
-            if (child.material) {
-                if (Array.isArray(child.material)) {
-                    child.material.forEach(mat => mat.dispose());
-                } else {
-                    child.material.dispose();
-                }
-            }
-        });
-    }
-    
+    if (cubeGroup) { scene.remove(cubeGroup); disposeGroup(cubeGroup); }
+    if (hintGroup) { scene.remove(hintGroup); disposeGroup(hintGroup); }
     cubeGroup = new THREE.Group();
-    
-    const cubeSize = 0.98;
-    const gap = 0.02;
-    const bgColor = 0xE9ECEF; 
-    // More saturated, less-washed palette
-    const colorMap = {
-        0: 0xffffff, // white
-        1: 0xFFFF00, // yellow
-        2: 0xFF9533, // orange
-        3: 0xE53935, // red
-        4: 0x00FF00, // vivid yellow-green
-        5: 0x42A5F5, // blue
-    };
-    
-    // Helper to create face material with special handling for white
-    function makeFaceMaterial(faceColor) {
-        const isBg = faceColor === bgColor;
-        const isWhite = faceColor === 0xffffff;
-        if (isWhite) {
-            return new THREE.MeshStandardMaterial({ color: faceColor, roughness: 0.15, emissive: 0xffffff, emissiveIntensity: 0.9 });
-        }
-        if (isBg) {
-            // background panels: keep subtle
-            return new THREE.MeshStandardMaterial({ color: faceColor, roughness: 0.6 });
-        }
-        // regular colored faces: moderate roughness so colors pop
-        return new THREE.MeshStandardMaterial({ color: faceColor, roughness: 0.32 });
-    }
-        
-    
-    // Create corners
+    hintGroup = new THREE.Group();
+
+    const bodyGeo = new THREE.BoxGeometry(1, 1, 1);
+    const bodyMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
+    const stickerGeo = new THREE.PlaneGeometry(STICKER_SIZE, STICKER_SIZE);
+    const stickerMats = {};
+    for (const k in STICKER_COLORS) stickerMats[k] = new THREE.MeshBasicMaterial({ color: STICKER_COLORS[k] });
+    const hints = [];
+    const add = (pos, colors, ud) => addCubelet(pos, colors, ud, stickerGeo, bodyGeo, bodyMat, stickerMats, hints);
+
     for (let i = 0; i < 8; i++) {
-        const [x, y, z] = CORNER_POSITIONS[i].pos;
-        const colors = getCornerColors(i, state);
-        
-            const geometry = new THREE.BoxGeometry(cubeSize, cubeSize, cubeSize);
-            const faceRight = colors.right >= 0 ? colorMap[colors.right] : bgColor;
-            const faceLeft = colors.left >= 0 ? colorMap[colors.left] : bgColor;
-            const faceTop = colors.top >= 0 ? colorMap[colors.top] : bgColor;
-            const faceBottom = colors.bottom >= 0 ? colorMap[colors.bottom] : bgColor;
-            const faceFront = colors.front >= 0 ? colorMap[colors.front] : bgColor;
-            const faceBack = colors.back >= 0 ? colorMap[colors.back] : bgColor;
-            const materials = [
-                makeFaceMaterial(faceRight),
-                makeFaceMaterial(faceLeft),
-                makeFaceMaterial(faceTop),
-                makeFaceMaterial(faceBottom),
-                makeFaceMaterial(faceFront),
-                makeFaceMaterial(faceBack),
-            ];
-        
-        const cubelet = new THREE.Mesh(geometry, materials);
-        cubelet.position.set(x * (cubeSize + gap), y * (cubeSize + gap), z * (cubeSize + gap));
-        
-        const edges = new THREE.EdgesGeometry(geometry);
-        // Make the cubelet edges solid black for clear boundaries between cubelets
-        const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0x000000, linewidth: 1, transparent: false, opacity: 1 }));
-        cubelet.add(line);
-        cubelet.userData.hintKind = 'corner';
-        cubelet.userData.hintIndex = i;
-        cubeGroup.add(cubelet);
+        add(CORNER_POSITIONS[i].pos, getCornerColors(i, state), { hintKind: 'corner', hintIndex: i });
     }
-    
-    // Create edges
     for (let i = 0; i < 12; i++) {
-        const [x, y, z] = EDGE_POSITIONS[i].pos;
-        const colors = getEdgeColors(i, state);
-        
-        const geometry = new THREE.BoxGeometry(cubeSize, cubeSize, cubeSize);
-        const faceR = colors.right >= 0 ? colorMap[colors.right] : bgColor;
-        const faceL = colors.left >= 0 ? colorMap[colors.left] : bgColor;
-        const faceT = colors.top >= 0 ? colorMap[colors.top] : bgColor;
-        const faceB = colors.bottom >= 0 ? colorMap[colors.bottom] : bgColor;
-        const faceF = colors.front >= 0 ? colorMap[colors.front] : bgColor;
-        const faceBa = colors.back >= 0 ? colorMap[colors.back] : bgColor;
-        const materials = [
-            makeFaceMaterial(faceR),
-            makeFaceMaterial(faceL),
-            makeFaceMaterial(faceT),
-            makeFaceMaterial(faceB),
-            makeFaceMaterial(faceF),
-            makeFaceMaterial(faceBa),
-        ];
-        
-        const cubelet = new THREE.Mesh(geometry, materials);
-        cubelet.position.set(x * (cubeSize + gap), y * (cubeSize + gap), z * (cubeSize + gap));
-        
-        const edges = new THREE.EdgesGeometry(geometry);
-        // Make the cubelet edges solid black for clear boundaries between cubelets
-        const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0x000000, linewidth: 1, transparent: false, opacity: 1 }));
-        cubelet.add(line);
-        cubelet.userData.hintKind = 'edge';
-        cubelet.userData.hintIndex = i;
-        cubeGroup.add(cubelet);
+        add(EDGE_POSITIONS[i].pos, getEdgeColors(i, state), { hintKind: 'edge', hintIndex: i });
     }
-    
-    // Create centers
     const centers = [
-        { pos: [1, 0, 0], color: 3 },
-        { pos: [-1, 0, 0], color: 2 },
-        { pos: [0, 1, 0], color: 0 },
-        { pos: [0, -1, 0], color: 1 },
-        { pos: [0, 0, 1], color: 4 },
-        { pos: [0, 0, -1], color: 5 },
+        { pos: [1, 0, 0], face: 'right', color: 3 }, { pos: [-1, 0, 0], face: 'left', color: 2 },
+        { pos: [0, 1, 0], face: 'top', color: 0 }, { pos: [0, -1, 0], face: 'bottom', color: 1 },
+        { pos: [0, 0, 1], face: 'front', color: 4 }, { pos: [0, 0, -1], face: 'back', color: 5 },
     ];
-    
-    for (const center of centers) {
-        const [x, y, z] = center.pos;
-        const geometry = new THREE.BoxGeometry(cubeSize, cubeSize, cubeSize);
-        const matPosX = x === 1 ? colorMap[center.color] : bgColor;
-        const matNegX = x === -1 ? colorMap[center.color] : bgColor;
-        const matPosY = y === 1 ? colorMap[center.color] : bgColor;
-        const matNegY = y === -1 ? colorMap[center.color] : bgColor;
-        const matPosZ = z === 1 ? colorMap[center.color] : bgColor;
-        const matNegZ = z === -1 ? colorMap[center.color] : bgColor;
-        const materials = [
-            makeFaceMaterial(matPosX),
-            makeFaceMaterial(matNegX),
-            makeFaceMaterial(matPosY),
-            makeFaceMaterial(matNegY),
-            makeFaceMaterial(matPosZ),
-            makeFaceMaterial(matNegZ),
-        ];
-        
-        const cubelet = new THREE.Mesh(geometry, materials);
-        cubelet.position.set(x * (cubeSize + gap), y * (cubeSize + gap), z * (cubeSize + gap));
-        
-    const edges = new THREE.EdgesGeometry(geometry);
-    // Solid black borders for centers as well
-    const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0x000000, linewidth: 1, transparent: false, opacity: 1 }));
-        cubelet.add(line);
-        cubeGroup.add(cubelet);
-    }
-    
+    for (const c of centers) add(c.pos, { [c.face]: c.color }, {});
     scene.add(cubeGroup);
+
+    // Floating translucent hint facelets: visible only from the far side (FrontSide, facing the center).
+    for (const h of hints) {
+        const m = new THREE.MeshBasicMaterial({ color: STICKER_COLORS[h.color], transparent: true, opacity: 0.5, depthWrite: false });
+        const mesh = new THREE.Mesh(stickerGeo, m);
+        mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), h.n.clone().negate());
+        mesh.position.copy(h.pos);
+        mesh.renderOrder = 1;
+        hintGroup.add(mesh);
+    }
+    scene.add(hintGroup);
 }
 
 export function setupScene(container) {
     scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xE9ECEF);
+    scene.background = new THREE.Color(0xdfe3e8);
 
     camera = new THREE.PerspectiveCamera(50, 1, 0.1, 1000);
     // looking down at the U face slightly from the front-right, like a last-layer case image
